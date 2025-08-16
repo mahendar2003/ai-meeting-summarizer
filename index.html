@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Meeting Notes Summarizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 md:p-8 max-w-4xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-900">AI Meeting Notes Summarizer</h1>
+            <p class="text-md text-gray-600 mt-2">Upload your meeting transcript, provide a prompt, and get a summary instantly.</p>
+        </header>
+
+        <main class="bg-white p-6 sm:p-8 rounded-2xl shadow-lg">
+            
+            <!-- Step 1: Input Transcript -->
+            <div class="mb-6">
+                <label for="transcript" class="block text-lg font-semibold text-gray-700 mb-2">1. Paste Your Meeting Transcript</label>
+                <textarea id="transcript" rows="10" class="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200" placeholder="Paste your meeting notes or transcript here..."></textarea>
+            </div>
+
+            <!-- Step 2: Custom Prompt -->
+            <div class="mb-6">
+                <label for="prompt" class="block text-lg font-semibold text-gray-700 mb-2">2. Enter Your Custom Instruction</label>
+                <input type="text" id="prompt" class="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200" placeholder="e.g., 'Summarize in bullet points for executives' or 'Highlight action items'">
+            </div>
+
+            <!-- Generate Button -->
+            <div class="text-center mb-6">
+                <button id="generate-summary" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 transition duration-300 ease-in-out transform hover:-translate-y-1">
+                    Generate Summary
+                </button>
+            </div>
+
+            <!-- Loading Indicator -->
+            <div id="loader" class="hidden flex justify-center items-center my-4">
+                <div class="loader"></div>
+                <p class="ml-4 text-gray-600">Generating summary, please wait...</p>
+            </div>
+            
+            <!-- Error Message Box -->
+            <div id="error-box" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative mb-6" role="alert">
+                <strong class="font-bold">Error:</strong>
+                <span class="block sm:inline" id="error-message"></span>
+            </div>
+
+            <!-- Step 3: Generated Summary -->
+            <div class="mb-6">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">3. Generated Summary</h2>
+                <div id="summary-output" contenteditable="true" class="w-full p-4 h-64 border border-gray-300 rounded-lg bg-gray-50 overflow-y-auto focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Your summary will appear here..."></div>
+            </div>
+
+            <!-- Step 4: Share Summary -->
+            <div>
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">4. Share via Email</h2>
+                <div class="flex flex-col sm:flex-row items-center gap-4">
+                    <input type="email" id="recipient-email" class="w-full sm:flex-grow p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter recipient's email address">
+                    <button id="share-summary" class="bg-green-600 text-white font-bold py-3 px-8 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-300 transition duration-300 ease-in-out w-full sm:w-auto">
+                        Share Summary
+                    </button>
+                </div>
+            </div>
+
+        </main>
+        
+        <footer class="text-center mt-8 text-gray-500 text-sm">
+            <p>&copy; 2025 AI Meeting Summarizer. All rights reserved.</p>
+        </footer>
+
+    </div>
+
+    <script>
+        const generateBtn = document.getElementById('generate-summary');
+        const shareBtn = document.getElementById('share-summary');
+        const transcriptInput = document.getElementById('transcript');
+        const promptInput = document.getElementById('prompt');
+        const summaryOutput = document.getElementById('summary-output');
+        const recipientEmailInput = document.getElementById('recipient-email');
+        const loader = document.getElementById('loader');
+        const errorBox = document.getElementById('error-box');
+        const errorMessage = document.getElementById('error-message');
+
+        // Function to handle API call with exponential backoff
+        async function generateSummaryWithBackoff(prompt, maxRetries = 5) {
+            let chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+            const payload = { contents: chatHistory };
+            // V V V PASTE YOUR API KEY HERE V V V
+            const apiKey = "AIzaSyC5KMMxK7zyknCVOozN2-z1LGIcfkyIpHQ"; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            let delay = 1000; // start with 1 second
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 || response.status >= 500) {
+                            // Throttling or server error, so retry
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        } else {
+                            // Client-side error, don't retry
+                            const errorResult = await response.json();
+                            console.error("API Error:", errorResult);
+                            showError(`API request failed: ${errorResult.error?.message || response.statusText}`);
+                            return null;
+                        }
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        return result.candidates[0].content.parts[0].text;
+                    } else {
+                        // Handle cases where the response structure is unexpected
+                        console.error("Unexpected API response structure:", result);
+                        showError("Could not extract summary from the AI's response. Please check the console for details.");
+                        return null;
+                    }
+                } catch (error) {
+                    console.warn(`Attempt ${i + 1} failed. Retrying in ${delay / 1000}s...`);
+                    if (i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2; // Double the delay for the next retry
+                    } else {
+                        console.error("API call failed after multiple retries:", error);
+                        showError("The AI service is currently unavailable. Please try again later.");
+                        return null;
+                    }
+                }
+            }
+        }
+        
+        // Show error message
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorBox.classList.remove('hidden');
+        }
+
+        // Hide error message
+        function hideError() {
+            errorBox.classList.add('hidden');
+        }
+
+        generateBtn.addEventListener('click', async () => {
+            const transcript = transcriptInput.value.trim();
+            const customPrompt = promptInput.value.trim();
+
+            if (!transcript) {
+                showError("Please paste a transcript before generating a summary.");
+                return;
+            }
+
+            if (!customPrompt) {
+                showError("Please enter a custom instruction or prompt.");
+                return;
+            }
+            
+            hideError();
+            loader.classList.remove('hidden');
+            summaryOutput.innerHTML = '';
+            generateBtn.disabled = true;
+            generateBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            const fullPrompt = `Transcript:\n\n"${transcript}"\n\nInstruction: ${customPrompt}`;
+            
+            const summary = await generateSummaryWithBackoff(fullPrompt);
+
+            loader.classList.add('hidden');
+            generateBtn.disabled = false;
+            generateBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            if (summary) {
+                // Basic formatting for bullet points and newlines
+                let formattedSummary = summary
+                    .replace(/\n/g, '<br>')
+                    .replace(/\* /g, '&bull; ');
+                summaryOutput.innerHTML = formattedSummary;
+            }
+        });
+
+        shareBtn.addEventListener('click', () => {
+            const recipientEmail = recipientEmailInput.value.trim();
+            const summaryText = summaryOutput.innerText; // Use innerText to get plain text content
+            const subject = "Meeting Summary";
+
+            if (!recipientEmail) {
+                showError("Please enter a recipient's email address.");
+                return;
+            }
+
+            if (!summaryText) {
+                showError("There is no summary to share. Please generate one first.");
+                return;
+            }
+            
+            hideError();
+
+            const mailtoLink = `mailto:${recipientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summaryText)}`;
+            
+            window.location.href = mailtoLink;
+        });
+    </script>
+</body>
+</html>
